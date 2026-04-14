@@ -1,0 +1,649 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Whispering Wilds Reloaded</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #0a0a0a;
+    color: #c8ffc8;
+    font-family: 'Courier New', Courier, monospace;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 20px;
+  }
+  #title {
+    font-size: clamp(1.2rem, 4vw, 2rem);
+    color: #00ff88;
+    text-shadow: 0 0 10px #00ff88, 0 0 20px #00cc66, 0 0 40px #009944;
+    text-align: center;
+    margin: 20px 0 6px;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+  }
+  #subtitle {
+    color: #557755;
+    font-size: 0.85rem;
+    letter-spacing: 2px;
+    margin-bottom: 20px;
+    text-align: center;
+  }
+  #game-container {
+    width: 100%;
+    max-width: 780px;
+    border: 1px solid #1a4a1a;
+    background: #050f05;
+    border-radius: 4px;
+    padding: 24px;
+    box-shadow: 0 0 30px rgba(0,255,100,0.05);
+  }
+  #stats-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    padding: 10px 14px;
+    background: #080f08;
+    border: 1px solid #1a3a1a;
+    border-radius: 3px;
+    margin-bottom: 20px;
+    font-size: 0.82rem;
+  }
+  .stat { display: flex; flex-direction: column; gap: 2px; }
+  .stat-label { color: #446644; font-size: 0.72rem; letter-spacing: 1px; text-transform: uppercase; }
+  .stat-value { color: #88ffaa; font-weight: bold; }
+  #stat-hp .stat-value { color: #ff6666; }
+  #stat-coin .stat-value { color: #ffcc44; }
+  #stat-tox .stat-value { color: #aa66ff; }
+  #stat-rep .stat-value { color: #44aaff; }
+  #story-box {
+    min-height: 180px;
+    line-height: 1.75;
+    font-size: 0.93rem;
+    color: #b0e8b0;
+    margin-bottom: 22px;
+    white-space: pre-wrap;
+  }
+  #location-tag {
+    color: #335533;
+    font-size: 0.75rem;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    margin-bottom: 10px;
+    border-left: 2px solid #224422;
+    padding-left: 8px;
+  }
+  #choices {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .choice-btn {
+    background: transparent;
+    border: 1px solid #224422;
+    color: #88cc88;
+    font-family: 'Courier New', Courier, monospace;
+    font-size: 0.88rem;
+    padding: 11px 16px;
+    text-align: left;
+    cursor: pointer;
+    border-radius: 3px;
+    transition: all 0.15s;
+    line-height: 1.4;
+  }
+  .choice-btn:hover {
+    background: #0d1f0d;
+    border-color: #44aa44;
+    color: #aaffaa;
+    box-shadow: 0 0 8px rgba(0,200,80,0.15);
+  }
+  .choice-btn:disabled { opacity: 0.3; cursor: default; }
+  #play-again {
+    display: none;
+    margin-top: 20px;
+    background: transparent;
+    border: 1px solid #00cc66;
+    color: #00ff88;
+    font-family: 'Courier New', Courier, monospace;
+    font-size: 1rem;
+    padding: 12px 30px;
+    cursor: pointer;
+    border-radius: 3px;
+    text-shadow: 0 0 6px #00ff88;
+    transition: all 0.2s;
+  }
+  #play-again:hover { background: #001a0d; box-shadow: 0 0 14px rgba(0,255,136,0.2); }
+  #cursor { display: inline-block; width: 8px; background: #88cc88; animation: blink 1s step-end infinite; }
+  @keyframes blink { 50% { opacity: 0; } }
+  .divider { border: none; border-top: 1px solid #162016; margin: 18px 0; }
+  #footer { color: #223322; font-size: 0.7rem; margin-top: 18px; letter-spacing: 1px; }
+</style>
+</head>
+<body>
+<div id="title">⚔ Whispering Wilds Reloaded ⚔</div>
+<div id="subtitle">A Witcher's Chronicle — The Northern Contracts</div>
+
+<div id="game-container">
+  <div id="stats-bar">
+    <div class="stat" id="stat-hp"><span class="stat-label">Vitality</span><span class="stat-value" id="hp-val">100</span></div>
+    <div class="stat" id="stat-coin"><span class="stat-label">Coin (orens)</span><span class="stat-value" id="coin-val">0</span></div>
+    <div class="stat" id="stat-tox"><span class="stat-label">Toxicity</span><span class="stat-value" id="tox-val">0</span></div>
+    <div class="stat" id="stat-rep"><span class="stat-label">Reputation</span><span class="stat-value" id="rep-val">Neutral</span></div>
+  </div>
+  <div id="location-tag">Location: unknown</div>
+  <div id="story-box"><span id="story-text"></span><span id="cursor"></span></div>
+  <hr class="divider">
+  <div id="choices"></div>
+  <button id="play-again" onclick="init()">▶ New Contract</button>
+</div>
+<div id="footer">// wind whispers through silver grass — a witcher walks alone //</div>
+
+<script>
+const $ = id => document.getElementById(id);
+let state = {};
+let typeTimer = null;
+
+const repLabel = r => r >= 3 ? 'Honored' : r >= 1 ? 'Trusted' : r === 0 ? 'Neutral' : r === -1 ? 'Suspect' : 'Feared';
+
+function updateStats() {
+  $('hp-val').textContent = state.hp;
+  $('coin-val').textContent = state.coin + ' oren' + (state.coin !== 1 ? 's' : '');
+  $('tox-val').textContent = state.tox + '%';
+  $('rep-val').textContent = repLabel(state.rep);
+}
+
+function setLocation(loc) { $('location-tag').textContent = 'Location: ' + loc; }
+
+function typeText(text, cb) {
+  if (typeTimer) clearInterval(typeTimer);
+  $('story-text').textContent = '';
+  $('cursor').style.display = 'inline-block';
+  $('choices').innerHTML = '';
+  let i = 0;
+  typeTimer = setInterval(() => {
+    $('story-text').textContent += text[i++];
+    if (i >= text.length) {
+      clearInterval(typeTimer);
+      $('cursor').style.display = 'none';
+      if (cb) cb();
+    }
+  }, 18);
+}
+
+function showChoices(choices) {
+  const box = $('choices');
+  box.innerHTML = '';
+  choices.forEach(c => {
+    const btn = document.createElement('button');
+    btn.className = 'choice-btn';
+    btn.textContent = '▸ ' + c.text;
+    btn.onclick = () => { box.innerHTML = ''; c.action(); };
+    box.appendChild(btn);
+  });
+}
+
+function scene(location, text, choices) {
+  setLocation(location);
+  updateStats();
+  typeText(text, () => showChoices(choices));
+}
+
+function ending(location, text) {
+  setLocation(location);
+  updateStats();
+  typeText(text, () => { $('play-again').style.display = 'inline-block'; });
+}
+
+function init() {
+  state = { hp: 100, coin: 0, tox: 0, rep: 0, contracts: 0 };
+  $('play-again').style.display = 'none';
+  intro();
+}
+
+// ─── INTRO ───────────────────────────────────────────────────────────────────
+function intro() {
+  scene('Kaer Seren — Tavern at the Edge of the Wilds',
+`The rain hammers the tin roof of the Rusty Gauntlet. You are Geralt — or near enough — a silver-haired witcher nursing a flagon of something that smells like it was brewed in a boot.
+
+Three scraps of parchment are pinned to the noticeboard. Each stinks of desperation. The coin could be good, if you survive long enough to spend it.
+
+A leshen. A succubus. A ghost.
+
+The Whispering Wilds don't forgive mistakes.`,
+    [
+      { text: 'Read the Leshen contract — "Spirits take our cattle and children vanish."', action: leshenStart },
+      { text: 'Read the Succubus contract — "Demon seduces and murders our men. Kill it."', action: succubusStart },
+      { text: 'Read the Ghost contract — "My father\'s manor is haunted. Name your price."', action: ghostStart },
+    ]
+  );
+}
+
+// ─── CONTRACT 1: LESHEN ───────────────────────────────────────────────────────
+function leshenStart() {
+  scene('Trail to Velen\'s Edge — dense fog',
+`The village of Velen's Edge is half-starved and wholly terrified. Elder Bogdan meets you at the gate, wringing his hat to rags.
+
+"It started three moons ago. Crows circle the north field. Livestock found hollowed out. Marta's boy walked into the Wilds two nights past — hasn't come back."
+
+You meditate. You've hunted leshens before. Ancient forest spirits. Territorial. Intelligent. They don't attack without reason, but their reasons are rarely legible to humans.
+
+Before you head into the Wilds, you examine the claw-marks on the fence posts.`,
+    [
+      { text: 'Brew a Specter Oil — burn 20% toxicity, gain edge in combat', action: () => { state.tox = Math.min(100, state.tox+20); leshenMeditate(); } },
+      { text: 'Study the claw marks without potions — rely on your signs', action: leshenMeditate },
+    ]
+  );
+}
+
+function leshenMeditate() {
+  scene('The Whispering Wilds — ancient oak grove',
+`The claw-marks tell a story: the leshen is defending something, not simply attacking. You find a circle of stones deep in the oaks — a shrine, human-made, defaced and overturned.
+
+The boy is here. Marta's son, Tomek — seven years old, sitting cross-legged at the base of a massive, knotted tree, humming tunelessly. Unharmed.
+
+The leshen watches from the dark between the trunks. Its antlered silhouette barely moves. It could have killed the child a dozen times. It didn't.
+
+Tomek looks up at you. "The tree-man says the stones have to go back."`,
+    [
+      { text: 'Restore the shrine stones — honor the old pact the villagers broke', action: leshenPact },
+      { text: 'Draw your silver sword — the leshen is a threat regardless of motive', action: leshenFight },
+      { text: 'Send Tomek home, then investigate the defaced shrine more carefully', action: leshenInvestigate },
+    ]
+  );
+}
+
+function leshenPact() {
+  state.coin += 0; state.rep += 2;
+  scene('The Whispering Wilds — restored shrine',
+`You spend an hour replacing each stone, reading the carved sigils. An old Elven boundary pact. The villagers broke it when they cleared new farmland.
+
+The leshen watches the entire time.
+
+When the last stone settles, the crows disperse. The fog lifts. Tomek runs home. The leshen melts back into the bark and shadow, and you feel — absurdly — like you've been thanked.
+
+Elder Bogdan is furious. "We hired you to kill it, not make peace with it!"
+
+You explain that the killings will stop if the pact is honoured. The elder spits. But the youngest councilwoman — Agata — presses a purse into your hand. "For doing it right," she whispers.`,
+    [
+      { text: 'Accept Agata\'s payment and move on to the next contract', action: () => { state.coin += 180; state.contracts++; contractCheck(); } },
+      { text: 'Refuse the coin — some things are done for their own sake', action: () => { state.rep += 1; state.contracts++; contractCheck(); } },
+    ]
+  );
+}
+
+function leshenFight() {
+  state.hp = Math.max(10, state.hp - 35); state.coin += 250; state.rep -= 1;
+  scene('The Whispering Wilds — scorched grove',
+`The fight is brutal. Leshens are not monsters that fall to a lucky thrust. It commands the crows, roots erupt from the earth, and your left arm goes numb from a rattling blow.
+
+You cast Yrden — the trap sign — and the leshen slows. Your silver blade finds its heart. Ancient wood splinters. The crows scatter screaming.
+
+Tomek watches you with hollow eyes all the way back to the village. He hasn't spoken since.
+
+The village celebrates. Elder Bogdan counts out 250 orens. The north grove is quiet now. Permanently.
+
+But three days later, the village's well runs dry. A coincidence, probably.`,
+    [
+      { text: 'Collect your coin and move on', action: () => { state.contracts++; contractCheck(); } },
+    ]
+  );
+}
+
+function leshenInvestigate() {
+  scene('The Whispering Wilds — defaced shrine, closer look',
+`The stones weren't just knocked over. They were deliberately inscribed with iron-wards — symbols designed to break the old pact. Not the work of an ignorant farmer.
+
+You find a name scratched into the dirt: Father Aldric. The village priest.
+
+Confronted, Aldric breaks quickly. He wanted the northern field cleared for the Church's new mill. The leshen was inconvenient. He hired a hedge-mage to break the pact and then blamed the spirit when it retaliated.
+
+The village turns on Aldric. You restore the shrine. The leshen retreats. Tomek is safely home.
+
+The village council scrapes together a reward from their winter stores.`,
+    [
+      { text: 'Accept the modest reward and the village\'s gratitude', action: () => { state.coin += 220; state.rep += 2; state.contracts++; contractCheck(); } },
+    ]
+  );
+}
+
+// ─── CONTRACT 2: SUCCUBUS ─────────────────────────────────────────────────────
+function succubusStart() {
+  scene('Flotsam — merchant district, midday',
+`Three men. Dead. All found in a state of "excessive contentment" — the physician's polite phrasing. The succubus, locals say, drained them of their life force.
+
+You track her to a candlelit apartment above a perfumer's shop. She opens the door before you knock. Her name, she informs you, is Salma. She's been expecting a witcher.
+
+"I didn't kill them," she says, with the calm of someone who has explained this before and been believed by nobody. "I was with each man, yes. But they were alive when they left. I don't drain mortals — it's gauche, and it makes the neighbours complain."
+
+She has violet eyes that make thinking somewhat difficult. You focus on your medallion's faint hum — she's a succubus, no question — and try to evaluate whether she's lying.`,
+    [
+      { text: 'Use the Axii sign to test her — compelled beings can\'t maintain complex lies', action: succubusAxii },
+      { text: '"Tell me about each man. Everything."', action: succubusInterview },
+      { text: 'Draw your sword — she\'s a succubus, the contract is clear', action: succubusFight },
+    ]
+  );
+}
+
+function succubusAxii() {
+  state.tox = Math.min(100, state.tox + 10);
+  scene('Flotsam — Salma\'s apartment',
+`You weave Axii carefully — not a command, just a loosening of defenses. Her eyes go distant for a moment.
+
+"The third man — Henryk — he was afraid of something when he arrived. He kept checking the window. He drank heavily before we... before anything happened. I think he was already poisoned."
+
+The compulsion fades. She blinks. Realises what you did. Her expression cycles through three emotions before settling on something like grudging respect.
+
+"Clever. And now you know I wasn't lying about Henryk."
+
+You check the coroner's notes again. All three men had elevated heart rates at death. Henryk, notably, had traces of nightshade in his blood that the physician had attributed to the succubus.`,
+    [
+      { text: 'Investigate Henryk\'s business rivals — this might be murder by poison, not magic', action: succubusReveal },
+      { text: 'The evidence is enough — Salma is innocent. Tell the alderman.', action: succubusInnocent },
+    ]
+  );
+}
+
+function succubusInterview() {
+  scene('Flotsam — Salma\'s apartment, an hour later',
+`She\'s a good storyteller. Two of the men — merchants — visited willingly, paid well, and left in high spirits (her words). But the third, Henryk, was different.
+
+"He was terrified. Kept rambling about a business partner. Said he'd signed something he shouldn't have. He barely touched his wine." She pauses. "Someone else\'s wine, actually. He brought his own bottle. Said it was a good vintage."
+
+She meets your eyes. "I don\'t think he left sick because of me."
+
+You ask to see the wine bottle. She produces it from a cupboard — she kept it, she says, because she had a feeling. Still a finger of wine in the bottom. It smells faintly of almonds and something else.`,
+    [
+      { text: 'Take the bottle to the alchemist for testing', action: succubusReveal },
+      { text: 'This is enough. Salma is innocent — bring it to the alderman.', action: succubusInnocent },
+    ]
+  );
+}
+
+function succubusReveal() {
+  state.rep += 2; state.coin += 300;
+  scene('Flotsam — alderman\'s hall',
+`The alchemist confirms it: nightshade extract in the bottle. Slow-acting. Elegant. The work of someone with resources and patience.
+
+Henryk's business partner — a wool merchant named Corvin — had taken out a life-insurance pact on all three men through a moneylender who asks no questions. Two of the deaths, you now realise, were coincidental: older men, weak hearts. Corvin improvised, poisoned Henryk to make it three, and pointed the town at the succubus.
+
+Corvin is arrested. Salma is formally cleared.
+
+She finds you at the tavern that evening and sets a purse on the table without a word.
+
+"Three hundred orens," she says. "And if you\'re ever in Flotsam again — don\'t knock."`,
+    [
+      { text: 'Accept the coin. The truth cost nothing but time.', action: () => { state.contracts++; contractCheck(); } },
+    ]
+  );
+}
+
+function succubusInnocent() {
+  state.rep += 1; state.coin += 100;
+  scene('Flotsam — alderman\'s hall',
+`The alderman is skeptical but the evidence — Axii testimony, the suspicious bottle — is enough to pause the contract.
+
+Corvin flees the city two nights later, which answers most remaining questions.
+
+Salma sends a modest payment via a street urchin: 100 orens and a note that reads, simply, "Thank you for being the kind of witcher the stories don't usually tell."
+
+You feel something complicated and move on.`,
+    [
+      { text: 'Pocket the coin and find the next contract', action: () => { state.contracts++; contractCheck(); } },
+    ]
+  );
+}
+
+function succubusFight() {
+  state.hp = Math.max(5, state.hp - 45); state.coin += 200; state.rep -= 2;
+  scene('Flotsam — Salma\'s apartment, wrecked',
+`Succubi are not helpless. Salma shatters a bottle of perfume that turns the air into something heavy and nauseating. Your medallion spins. She screams at a pitch that cracks the mirror.
+
+You're faster. You're always faster.
+
+The alderman counts out 200 orens on the table. A man from the merchant council claps you on the shoulder. "Justice done."
+
+Three weeks later, letters arrive from the capital — a royal investigator has been looking into three similar deaths in Oxenfurt. All connected to a wool merchant named Corvin. The real killer.
+
+You're already gone by the time anyone reads them.`,
+    [
+      { text: 'Take the coin and ride north', action: () => { state.contracts++; contractCheck(); } },
+    ]
+  );
+}
+
+// ─── CONTRACT 3: GHOST ────────────────────────────────────────────────────────
+function ghostStart() {
+  scene('Crookback Manor — ruined east wing',
+`Lord Emiel Vandergast is not what you expected. Young — barely twenty — with the gaunt, sleepless look of a man who has been afraid for a long time.
+
+"My father's ghost walks the manor every night. The servants have fled. I can't sleep. I can't think." He hands you a contract with trembling hands. "Name your price."
+
+You name it: 400 orens. He agrees without negotiation, which tells you something about how bad it's gotten.
+
+The first night, you wait in the great hall. At midnight, the temperature drops. Candles gutter. And the ghost of Lord Vandergast Sr. materialises by the fireplace — translucent, cold-furious, and pointing directly at his son.`,
+    [
+      { text: 'Attempt to communicate with the spirit using a ritual candle and salt', action: ghostTalk },
+      { text: 'Attack the spectre immediately with your silver sword and Yrden', action: ghostFight },
+      { text: 'Watch and wait — observe the ghost\'s behavior before acting', action: ghostObserve },
+    ]
+  );
+}
+
+function ghostTalk() {
+  state.tox = Math.min(100, state.tox + 15);
+  scene('Crookback Manor — great hall, midnight',
+`You draw a ritual circle, light the black candles, and speak the old words. The ghost resists at first — most do — but the silver dust in the salt gives the ritual teeth.
+
+Lord Vandergast Sr. speaks. His voice comes out wrong, layered, like several people shouting at once. But the message is clear:
+
+"The will. The eastern wall. He changed the will. My second son — Pietyr — he gets nothing. Nothing. Ask him why."
+
+The ghost dissipates as dawn approaches.
+
+You find Emiel at breakfast, looking somehow worse. You relay the message. He goes very still.`,
+    [
+      { text: '"Tell me about Pietyr."', action: ghostTruth },
+      { text: 'Search the eastern wall for the original will', action: ghostWall },
+    ]
+  );
+}
+
+function ghostObserve() {
+  scene('Crookback Manor — shadows of the great hall',
+`Three nights of watching. The ghost follows a precise circuit: great hall, east corridor, the sealed study, back again. Always stops at the same stone in the east wall. Always points at Emiel.
+
+On the fourth night, Emiel himself appears in the hall — sleepwalking, or pretending to. He goes to the east wall and presses his palm flat against the stone. Testing, you think. Making sure something is still there.
+
+He startles awake when he sees you watching.`,
+    [
+      { text: '"What\'s in the wall, Emiel?"', action: ghostWall },
+      { text: 'Let him go back to bed — confront him with more evidence first', action: ghostTalk },
+    ]
+  );
+}
+
+function ghostWall() {
+  scene('Crookback Manor — east corridor, morning',
+`The stone is false — it takes you twenty minutes with a chisel to prove it, but eventually a section of wall swings inward. Behind it: a brass lockbox.
+
+Inside the lockbox: two documents. One is the original will, leaving the manor and title to Pietyr, the elder son. The second is the forgery Emiel used — dated three days after his father's death — that names himself heir.
+
+Emiel found you before you finished reading. He's standing in the corridor with a very small knife that he clearly doesn't know how to use.`,
+    [
+      { text: '"Put the knife down. The ghost disappears when the truth comes out — not before."', action: ghostResolve },
+      { text: 'Disarm him and deliver both documents to the city magistrate', action: ghostJustice },
+    ]
+  );
+}
+
+function ghostTruth() {
+  scene('Crookback Manor — dining room',
+`Emiel takes a long breath. Then he talks.
+
+Pietyr is in Skellige — exiled, as far as Emiel is concerned, though not legally. Their father loved Pietyr more. Always had. Emiel spent his whole life in that shadow.
+
+When the old man died, Emiel found the will, and for two days he sat with it. Then he had a forger copy it with his name instead.
+
+"Pietyr doesn't even want the manor. He told me as much before he left."
+
+"But you can\'t know that for certain," you say, "and your father can."`,
+    [
+      { text: 'Help Emiel contact Pietyr — let the brothers settle it', action: ghostResolve },
+      { text: 'Take the evidence to the magistrate. The law is the law.', action: ghostJustice },
+    ]
+  );
+}
+
+function ghostResolve() {
+  state.coin += 350; state.rep += 2;
+  scene('Crookback Manor — one week later',
+`A letter reaches Skellige. Pietyr's reply arrives faster than you expected: "Keep the damned manor. I have a ship."
+
+The original will is burned. The forgery is burned. Emiel signs a new document giving Pietyr a generous annual stipend as penance.
+
+The ghost of Lord Vandergast Sr. appears one final time — not angry, just tired. He nods once and is gone.
+
+Emiel pays you 350 orens and shakes your hand with both of his.
+
+"How did you know the ghost would leave?"
+
+"Ghosts linger for unfinished business," you say. "When the business is finished, they go. Doesn't matter how."`,
+    [
+      { text: 'Collect your coin and ride back to Kaer Seren', action: () => { state.contracts++; contractCheck(); } },
+    ]
+  );
+}
+
+function ghostJustice() {
+  state.coin += 150; state.rep += 1;
+  scene('Flotsam — magistrate\'s court',
+`The magistrate is delighted. Inheritance fraud is a serious crime, and the original will is irrefutable. Emiel is stripped of the title pending Pietyr's return.
+
+The ghost of Lord Vandergast Sr. appears in the courtroom — briefly, terrifyingly — nods at the magistrate, and dissolves. Several jurors require sedation.
+
+Pietyr, when he arrives from Skellige, pays you 150 orens for services rendered. He also has the grace to look guilty about the whole affair, which you appreciate.
+
+Emiel gets three years of supervised exile. The manor sits empty.`,
+    [
+      { text: 'Take the coin. Justice was done, if imperfectly.', action: () => { state.contracts++; contractCheck(); } },
+    ]
+  );
+}
+
+function ghostFight() {
+  state.hp = Math.max(15, state.hp - 25); state.coin += 200; state.rep -= 1;
+  scene('Crookback Manor — great hall, post-battle',
+`Spectres are unpleasant opponents. The ghost passes through your blade three times before Yrden roots it long enough for silver to find purchase. The air smells of ozone and old grief.
+
+The ghost tears apart like wet paper in a gale.
+
+Emiel pays you 200 orens with the polite relief of a man who was never going to tell you the full story.
+
+The manor is quiet. For now.
+
+You're a day's ride out when you hear, from a passing merchant, that a young lord in Crookback was arrested for inheritance fraud. Apparently a royal notary found inconsistencies in his father's will.
+
+None of your business.`,
+    [
+      { text: 'Ride on. The contract said kill the ghost. You killed the ghost.', action: () => { state.contracts++; contractCheck(); } },
+    ]
+  );
+}
+
+// ─── CONTRACT CHECK / ENDINGS ─────────────────────────────────────────────────
+function contractCheck() {
+  updateStats();
+  if (state.contracts < 2) {
+    scene('Kaer Seren — Rusty Gauntlet, again',
+`You return to the noticeboard. One contract remains.`,
+      [
+        { text: 'Read the remaining contract', action: pickNextContract },
+      ]
+    );
+  } else {
+    finalEnding();
+  }
+}
+
+function pickNextContract() {
+  // Find which contracts haven't been done and offer the remaining ones
+  intro();
+}
+
+function finalEnding() {
+  const r = state.rep;
+  const c = state.coin;
+  const h = state.hp;
+
+  if (r >= 3) {
+    ending('Kaer Seren — The Long Road Home',
+`Two contracts behind you, coin in your saddlebag, the Wilds quieter than when you arrived.
+
+Word spreads the way it always does — faster than horses, stranger than truth. A witcher who restored an ancient pact. A witcher who looked past the easy answer. A witcher who let the truth do the killing when it needed to.
+
+Elder Bogdan's granddaughter leaves a flower on your horse's saddle. You don't know how it got there.
+
+You won't be celebrated. Witchers never are. But Velen's Edge keeps its cattle. Flotsam keeps its peace. Crookback Manor keeps its secrets — or releases them.
+
+The road is silver and long and yours.
+
+— ENDING: The Path of Least Regret —
+Coin: ${c} orens | Vitality: ${h} | Reputation: ${repLabel(r)}`
+    );
+  } else if (r >= 1) {
+    ending('Kaer Seren — The Rusty Gauntlet',
+`The jobs are done. Not cleanly — nothing is ever clean — but done.
+
+You count your coin on the tavern table. Enough to winter in comfort, or fund the next mutation, or drink away the parts you'd rather not remember.
+
+A child from Velen's Edge brings you a bundle of bread and salted pork from the village. No note. You eat it in silence.
+
+Somewhere in the Wilds, an old pact holds. Somewhere in Flotsam, a wool merchant is in chains. Somewhere in Crookback, a ghost has finally rested.
+
+You've done worse things for worse reasons. Tonight that's enough.
+
+— ENDING: Fair Wages for a Grey World —
+Coin: ${c} orens | Vitality: ${h} | Reputation: ${repLabel(r)}`
+    );
+  } else if (h <= 30) {
+    ending('Kaer Seren — Field Surgeon\'s Tent',
+`You made it back. Barely.
+
+The field surgeon packs your wounds with something that smells like pine resin and regret. Three broken ribs. Deep lacerations. Your medallion is cracked.
+
+The coin is real, at least. Heavy in your hand.
+
+You stare at the ceiling of the tent and try to remember why you took these contracts. You came to the Wilds for work. You found something closer to a reckoning.
+
+When you're well enough to ride, you'll go north. Somewhere colder. Somewhere quieter.
+
+You hope.
+
+— ENDING: The Wounded Wolf —
+Coin: ${c} orens | Vitality: ${h} | Reputation: ${repLabel(r)}`
+    );
+  } else {
+    ending('The Open Road',
+`The Whispering Wilds are behind you. Three contracts resolved — each in its own complicated way.
+
+You killed what needed killing. Sometimes you killed what didn't. You did what you were paid to do, or close enough that the orens feel earned.
+
+A witcher's work is never heroic in the retelling. The tales get prettier. The choices get simpler. The grey fades to black and white in someone else's memory.
+
+You remember it as it was: cold, complicated, and done.
+
+The road doesn't care. Neither do you, not really. It's just the next contract. Always the next contract.
+
+— ENDING: Just Another Witcher —
+Coin: ${c} orens | Vitality: ${h} | Reputation: ${repLabel(r)}`
+    );
+  }
+}
+
+init();
+</script>
+</body>
+</html>
